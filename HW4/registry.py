@@ -367,8 +367,6 @@ class ReservationRegistry(BaseRegistry):
         self.__repo.delete(reservation_id)
 
     def make_reservation(self, customer: Customer, window: ExpeditionWindow, today: str) -> Reservation|None:
-        '''confirmed if the window has a seat left (max_capacity counts the seats left), otherwise waitlisted'''
-        # load the window again so max_capacity is the latest saved value
         window = self.__expedition_registry.get_by_id(window.id)
         if window is None:
             print("Window not found")
@@ -388,14 +386,11 @@ class ReservationRegistry(BaseRegistry):
         if reservation is None or reservation.status == ReservationStatus.CANCEL:
             return None
         held_seat = reservation.status == ReservationStatus.CONFIRMED
-        # give the gear back
         for gear_request in reservation.gear_requests:
-            # pass a copy: release_gear removes days from the request's own list
             self.__inventory_registry.release_gear(gear_request, list(gear_request.booked_dates))
             self.__gear_request_registry.update(gear_request)
         reservation.change_status(ReservationStatus.CANCEL)
         self.update(reservation)
-        # only a confirmed booking held a seat, so only then the seat goes back and the waiting list moves up
         if held_seat:
             window = self.__expedition_registry.get_by_id(reservation.expedition_reservation.id)
             window.max_capacity = window.max_capacity + 1
@@ -406,7 +401,6 @@ class ReservationRegistry(BaseRegistry):
         window = self.__expedition_registry.get_by_id(window_id)
         if window is None:
             return None
-        # oldest first: get_all returns reservations in the order they were saved
         for reservation in self.get_waiting_list(window_id):
             if window.max_capacity <= 0:
                 break
@@ -420,7 +414,6 @@ class ReservationRegistry(BaseRegistry):
         reservations = self.get_all()
         result = []
         for reservation in reservations:
-            # compare IDs: every load makes a new object, so == on objects never matches
             if reservation.customer is not None and reservation.customer.id == customer_id:
                 result.append(reservation)
         return result
@@ -447,7 +440,6 @@ class ReservationRegistry(BaseRegistry):
         return result
 
     def reschedule_reservation(self, reservation_id: str, new_window_id: str, new_dates: list[str]) -> bool:
-        '''new_dates: every day of the new trip as plain "YYYY-MM-DD" text, used to book the gear again'''
         reservation = self.get_by_id(reservation_id)
         new_window = self.__expedition_registry.get_by_id(new_window_id)
         if reservation is None or new_window is None:
@@ -456,12 +448,10 @@ class ReservationRegistry(BaseRegistry):
         if old_window_id == new_window_id:
             return False
         held_seat = reservation.status == ReservationStatus.CONFIRMED
-        # move the gear to the new days
         for gear_request in reservation.gear_requests:
-            self.__inventory_registry.release_gear(gear_request, list(gear_request.booked_dates))
+            self.__inventory_registry.release_gear(gear_request, (gear_request.booked_dates))
             self.__inventory_registry.allocate_gear(gear_request, new_dates)
             self.__gear_request_registry.update(gear_request)
-        # take a seat in the new window, or join its waiting list
         reservation.expedition_reservation = new_window
         if new_window.max_capacity > 0:
             reservation.change_status(ReservationStatus.CONFIRMED)
@@ -470,7 +460,6 @@ class ReservationRegistry(BaseRegistry):
         else:
             reservation.change_status(ReservationStatus.WAITLISTED)
         self.update(reservation)
-        # free the seat in the old window
         if held_seat:
             old_window = self.__expedition_registry.get_by_id(old_window_id)
             old_window.max_capacity = old_window.max_capacity + 1
@@ -479,13 +468,10 @@ class ReservationRegistry(BaseRegistry):
         return True
 
     def add_gear_request(self, reservation_id: str, gear_request: GearRequest, dates: list[str]) -> bool:
-        '''dates: every day of the trip as plain "YYYY-MM-DD" text; returns False if there is not enough free gear'''
         reservation = self.get_by_id(reservation_id)
         if reservation is None:
             return False
-        # sets the request to APPROVED or REJECTED
         allocated = self.__inventory_registry.allocate_gear(gear_request, dates)
-        # save the request first: the reservation only stores its ID
         self.__gear_request_registry.add(gear_request)
         reservation.add_gear_request(gear_request)
         self.update(reservation)
@@ -498,7 +484,7 @@ class ReservationRegistry(BaseRegistry):
         gear_request = reservation.remove_gear_request(gear_request_id)
         if gear_request is None:
             return False
-        self.__inventory_registry.release_gear(gear_request, list(gear_request.booked_dates))
+        self.__inventory_registry.release_gear(gear_request, (gear_request.booked_dates))
         self.__gear_request_registry.delete(gear_request.id)
         self.update(reservation)
         return True
