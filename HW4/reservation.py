@@ -40,3 +40,18 @@ class Reservation:
     def id(self):
         return self.__id    
 
+    @property
+    def expedition_reservation(self):
+        return self.__expedition_reservation
+    
+    @property
+    def status(self):
+        return self.__status
+    @status.setter
+    def status(self, new_status):
+        self.__status = new_status
+
+    @property
+    def customer(self):
+        return self.__customer
+

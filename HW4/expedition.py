@@ -38,6 +38,14 @@ class ExpeditionWindow:
     @guide.setter
     def guide(self, new_guide: Guide) -> None:
         self.__guide = new_guide
+
+    @property
+    def max_capacity(self):
+        return self.__max_capacity
+
+    @max_capacity.setter
+    def max_capacity(self, new_max_capacity):
+        self.__max_capacity = new_max_capacity
     # a plain window has no difficulty, the decorators add it
     def get_required_skills(self) -> dict[str, str]:
         return {}

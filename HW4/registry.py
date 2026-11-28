@@ -1,7 +1,8 @@
+from reservation import Reservation
 from expedition import ExpeditionFactory, ExpeditionWindow
 from gears import Gear, GearRequest
-from interface import BaseRegistry, GearRequestStatus, Repository
-from repository import CustomerRepository, ExpeditionReservationRepository, GuideRepository, InventoryRepository
+from interface import BaseRegistry, GearRequestStatus, Repository, ReservationStatus
+from repository import CustomerRepository, ExpeditionReservationRepository, GuideRepository, InventoryRepository, ReservationRepository
 from person import Customer, Guide
 class InventoryRegistry(BaseRegistry):
     def __init__(self, repository: InventoryRepository):
@@ -314,3 +315,107 @@ class ExpeditionRegistry(BaseRegistry):
         window.assign_guide(guide)
         self.update(window)
         return True
+
+class ReservationRegistry(BaseRegistry):
+    def __init__(self, repository: ReservationRepository, expedition_registry: ExpeditionRegistry, inventory_registry: InventoryRegistry, customer_registry: CustomerRegistry):
+        self.__repo = repository
+        self.__expedition_registry = expedition_registry
+        self.__inventory_registry = inventory_registry
+        self.__customer_registry = customer_registry
+    def add(self, reservation: Reservation):
+        self.__repo.save(reservation)
+
+    def get_by_id(self, obj_id) -> Reservation:
+        return self.__repo.find_by_id(obj_id)
+
+    def get_all(self) -> list[Reservation]:
+        return self.__repo.find_all()
+
+    def update(self, obj) -> None:
+        self.__repo.update(obj)
+
+    def delete(self, reservation_id: str) -> None:
+        self.__repo.delete(reservation_id)
+
+    def make_reservation(self, customer: Customer, window: ExpeditionWindow, today: str) -> Reservation:
+        reservation = Reservation(customer, window, gear_requests = [], created_at = today)
+        if window.max_capacity > 0: 
+            reservation = Reservation(customer, window, gear_requests = [], created_at = today)
+            window.max_capacity = window.max_capacity - 1
+            self.add(reservation)
+            self.__expedition_registry.update(window)
+        return reservation
+
+    def cancel_reservation(self, reservation_id: str) -> None:
+        reservation = self.get_by_id(reservation_id)
+        reservation.status = ReservationStatus.CANCEL
+        window = reservation.expedition_reservation
+        window.max_capacity = window.max_capacity+1
+        self.update(reservation)
+        self.__expedition_registry.update(window)
+
+    def promote_from_waiting_list(self, window_id: str) -> None:
+        window = self.__expedition_registry.get_by_id(window_id)
+        if window.max_capacity<= 0:
+            print("The window is full, cannot add anyone else")
+            return None
+        reservations = self.get_all()
+        for reservation in reservations:
+            if reservation.expedition_reservation == window and reservation.status == ReservationStatus.PENDING:
+                reservation.status = ReservationStatus.CONFIRMED
+                window.max_capacity -= 1
+                print("Promote successfully")
+                self.update(reservation)
+                self.__expedition_registry.update(window)
+
+    def find_by_customer(self, customer_id: str) -> list[Reservation]:
+        reservations = self.get_all()
+        customer: Customer = self.__customer_registry.get_by_id(customer_id)
+        result = []
+        for reservation in reservations:
+            if reservation.customer == customer:
+                result.append(reservation)
+
+        return result
+
+    def find_by_window(self, window_id: str) -> list[Reservation]:
+        reservations = self.get_all()
+        window: ExpeditionWindow = self.__expedition_registry.get_by_id(window_id)
+        result = []
+        for reservation in reservations:
+            if reservation.expedition_reservation == window:
+                result.append(window)
+        return result
+
+    def is_full(self, window_id: str) -> bool:
+        window: ExpeditionWindow = self.__expedition_registry.get_by_id(window_id)
+        return window.max_capacity<= 0
+    
+    def get_waiting_list(self, window_id: str) -> list[Reservation]:
+        reservations = self.get_all()
+        window: ExpeditionWindow = self.__expedition_registry.get_by_id(window_id)
+        result = []
+        for reservation in reservations:
+            if reservation.expedition_reservation == window and reservation.status == ReservationStatus.PENDING:
+                result.append(reservation)
+        return result
+
+    def reschedule_reservation(self, reservation_id: str, new_window_id: str) -> None:
+        reservation = self.get_by_id(reservation_id)
+        window = self.get_by_id(new_window_id)
+        reservation.expedition_reservation = window
+        
+        self.update(reservation)
+
+    def add_gear_request(self, reservation_id: str, gear_request: GearRequest) -> None:
+        reservation = self.get_by_id(reservation_id)
+        reservation.add_gear_request(gear_request)
+        gear_request.change_status(GearRequestStatus.PENDING)
+        self.__inventory_registry.update(gear_request)
+        self.update(reservation)
+        
+    def remove_gear_request(self, reservation_id, gear_request_id: str) -> None: 
+        reservation = self.get_by_id(reservation_id)
+        
+
+    
