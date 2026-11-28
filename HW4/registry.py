@@ -1,7 +1,8 @@
+from expedition import ExpeditionWindow
 from gears import Gear, GearRequest
 from interface import BaseRegistry, GearRequestStatus, Repository
-from repository import CustomerRepository, InventoryRepository
-from person import Customer
+from repository import CustomerRepository, GuideRepository, InventoryRepository
+from person import Customer, Guide
 class InventoryRegistry(BaseRegistry):
     def __init__(self, repository: InventoryRepository):
         self.__repo = repository
@@ -125,8 +126,86 @@ class CustomerRegistry(BaseRegistry):
                 return customer
         return None
     
+class GuideRegistry(BaseRegistry):
+    def __init__(self, repository: GuideRepository):
+        self.__repo = repository
 
+    def add(self, guide: Guide):
+        self.__repo.save(guide)
 
+    def get_by_id(self, obj_id) -> Guide:
+        guide = self.__repo.find_by_id(obj_id)
+        return guide
 
+    def get_all(self) -> list[Guide]:
+        return self.__repo.find_all()
 
+    def update(self, guide: Guide) -> None:
+        self.__repo.update(guide)
 
+    def delete(self, guide_id: str) -> None:
+        self.__repo.delete(guide_id)
+
+    def add_skill(self, guide_id: str, skill: str, level: str) -> None:
+        guide = self.get_by_id(guide_id)
+        guide.add_technical_skill(skill, level)
+        self.update(guide)
+
+    def remove_skill(self, guide_id: str, skill: str) -> None:
+        guide = self.get_by_id(guide_id)
+        guide.remove_technical_skill(skill)
+        self.update(guide)
+
+    def add_availability(self, guide_id: str, dates: list[str]) -> None:
+        guide = self.get_by_id(guide_id)
+        for date in dates:
+            guide.add_availability(date)
+        self.update(guide)
+        
+    def remove_availability(self, guide_id, dates: list[str]) -> None:
+        guide = self.get_by_id(guide_id)
+        for date in dates:
+            guide.remove_availability(date)
+        self.update(guide)
+
+    def find_by_skill(self, skill: str, level: str = None) -> list[Guide| None]:
+        guides = self.get_all()
+        result = []
+        for guide in guides:
+            skill_level = guide.get_skill_level(skill)
+            if skill_level:
+                if level == None:
+                    result.append(guide)
+                elif skill_level == level:
+                    result.append(guide)
+        return result
+
+    def find_available(self, dates: list[str]) -> list[Guide]:
+        guides = self.get_all()
+        result = []
+        for guide in guides:
+            flag = True
+            for date in dates:
+                if not guide.is_avail(date):
+                    flag = False
+                    break
+            if flag == True:
+                result.append(guide)
+        return result
+
+    def find_qualified(self, window: ExpeditionWindow, dates: list[str]) -> list[Guide]:
+        '''guides free on every one of the trip days and with every skill the trip needs, at the exact level'''
+        required_skills = window.get_required_skills()
+        guides = self.find_available(dates)
+        result = []
+        for guide in guides:
+            qualified = True
+            for skill, level in required_skills.items():
+                if guide.get_skill_level(skill) != level:
+                    qualified = False
+                    break
+            if qualified:
+                result.append(guide)
+        return result
+
+    
