@@ -141,6 +141,9 @@ class Customer(Person):
     def __str__(self) -> str:
         return super().__str__() + f"\nemail: {self.__email}"
 
+    @property
+    def email(self):
+        return self.__email
 
 
 

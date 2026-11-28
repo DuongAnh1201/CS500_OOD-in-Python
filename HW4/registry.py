@@ -1,6 +1,7 @@
 from gears import Gear, GearRequest
 from interface import BaseRegistry, GearRequestStatus, Repository
-from repository import InventoryRepository
+from repository import CustomerRepository, InventoryRepository
+from person import Customer
 class InventoryRegistry(BaseRegistry):
     def __init__(self, repository: InventoryRepository):
         self.__repo = repository
@@ -97,6 +98,33 @@ class InventoryRegistry(BaseRegistry):
             gear_request.change_status(GearRequestStatus.CLOSED)
         return True
             
+class CustomerRegistry(BaseRegistry):
+    def __init__(self, repository: CustomerRepository):
+        self.__repo = repository
+    
+    def add(self, customer: Customer):
+        self.__repo.save(customer)
+
+    def get_by_id(self, obj_id)-> Customer:
+        customer = self.__repo.find_by_id(obj_id)
+        return customer
+
+    def get_all(self) -> list[Customer]:
+        return self.__repo.find_all()
+
+    def update(self, customer: Customer) -> None:
+        self.__repo.update(customer)
+
+    def delete(self, customer_id: str) -> None:
+        self.__repo.delete(customer_id)
+
+    def find_by_email(self, email) -> Customer|None:
+        customers = self.get_all()
+        for customer in customers:
+            if customer.email == email:
+                return customer
+        return None
+    
 
 
 
