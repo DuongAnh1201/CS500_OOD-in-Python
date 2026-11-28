@@ -2,7 +2,7 @@ from reservation import Reservation
 from expedition import ExpeditionFactory, ExpeditionWindow
 from gears import Gear, GearRequest
 from interface import BaseRegistry, GearRequestStatus, Repository, ReservationStatus
-from repository import CustomerRepository, ExpeditionReservationRepository, GuideRepository, InventoryRepository, ReservationRepository
+from repository import CustomerRepository, ExpeditionReservationRepository, GearRequestRepository, GuideRepository, InventoryRepository, ReservationRepository
 from person import Customer, Guide
 class InventoryRegistry(BaseRegistry):
     def __init__(self, repository: InventoryRepository):
@@ -316,12 +316,41 @@ class ExpeditionRegistry(BaseRegistry):
         self.update(window)
         return True
 
+class GearRequestRegistry(BaseRegistry):
+    def __init__(self, repository: GearRequestRepository):
+        self.__repo = repository
+
+    def add(self, gear_request: GearRequest) -> None:
+        self.__repo.save(gear_request)
+
+    def get_by_id(self, obj_id) -> GearRequest|None:
+        return self.__repo.find_by_id(obj_id)
+
+    def get_all(self) -> list[GearRequest]:
+        return self.__repo.find_all()
+
+    def update(self, gear_request: GearRequest) -> None:
+        self.__repo.update(gear_request)
+
+    def delete(self, gear_request_id: str) -> None:
+        self.__repo.delete(gear_request_id)
+
+    def find_by_status(self, status: GearRequestStatus) -> list[GearRequest]:
+        gear_requests = self.get_all()
+        result = []
+        for gear_request in gear_requests:
+            if gear_request.status == status:
+                result.append(gear_request)
+        return result
+
 class ReservationRegistry(BaseRegistry):
-    def __init__(self, repository: ReservationRepository, expedition_registry: ExpeditionRegistry, inventory_registry: InventoryRegistry, customer_registry: CustomerRegistry):
+    def __init__(self, repository: ReservationRepository, expedition_registry: ExpeditionRegistry, inventory_registry: InventoryRegistry, customer_registry: CustomerRegistry, gear_request_registry: GearRequestRegistry):
         self.__repo = repository
         self.__expedition_registry = expedition_registry
         self.__inventory_registry = inventory_registry
         self.__customer_registry = customer_registry
+        self.__gear_request_registry = gear_request_registry
+
     def add(self, reservation: Reservation):
         self.__repo.save(reservation)
 
@@ -337,85 +366,139 @@ class ReservationRegistry(BaseRegistry):
     def delete(self, reservation_id: str) -> None:
         self.__repo.delete(reservation_id)
 
-    def make_reservation(self, customer: Customer, window: ExpeditionWindow, today: str) -> Reservation:
+    def make_reservation(self, customer: Customer, window: ExpeditionWindow, today: str) -> Reservation|None:
+        '''confirmed if the window has a seat left (max_capacity counts the seats left), otherwise waitlisted'''
+        # load the window again so max_capacity is the latest saved value
+        window = self.__expedition_registry.get_by_id(window.id)
+        if window is None:
+            print("Window not found")
+            return None
         reservation = Reservation(customer, window, gear_requests = [], created_at = today)
-        if window.max_capacity > 0: 
-            reservation = Reservation(customer, window, gear_requests = [], created_at = today)
+        if window.max_capacity > 0:
+            reservation.change_status(ReservationStatus.CONFIRMED)
             window.max_capacity = window.max_capacity - 1
-            self.add(reservation)
             self.__expedition_registry.update(window)
+        else:
+            reservation.change_status(ReservationStatus.WAITLISTED)
+        self.add(reservation)
         return reservation
 
     def cancel_reservation(self, reservation_id: str) -> None:
         reservation = self.get_by_id(reservation_id)
-        reservation.status = ReservationStatus.CANCEL
-        window = reservation.expedition_reservation
-        window.max_capacity = window.max_capacity+1
+        if reservation is None or reservation.status == ReservationStatus.CANCEL:
+            return None
+        held_seat = reservation.status == ReservationStatus.CONFIRMED
+        # give the gear back
+        for gear_request in reservation.gear_requests:
+            # pass a copy: release_gear removes days from the request's own list
+            self.__inventory_registry.release_gear(gear_request, list(gear_request.booked_dates))
+            self.__gear_request_registry.update(gear_request)
+        reservation.change_status(ReservationStatus.CANCEL)
         self.update(reservation)
-        self.__expedition_registry.update(window)
+        # only a confirmed booking held a seat, so only then the seat goes back and the waiting list moves up
+        if held_seat:
+            window = self.__expedition_registry.get_by_id(reservation.expedition_reservation.id)
+            window.max_capacity = window.max_capacity + 1
+            self.__expedition_registry.update(window)
+            self.promote_from_waiting_list(window.id)
 
     def promote_from_waiting_list(self, window_id: str) -> None:
         window = self.__expedition_registry.get_by_id(window_id)
-        if window.max_capacity<= 0:
-            print("The window is full, cannot add anyone else")
+        if window is None:
             return None
-        reservations = self.get_all()
-        for reservation in reservations:
-            if reservation.expedition_reservation == window and reservation.status == ReservationStatus.PENDING:
-                reservation.status = ReservationStatus.CONFIRMED
-                window.max_capacity -= 1
-                print("Promote successfully")
-                self.update(reservation)
-                self.__expedition_registry.update(window)
+        # oldest first: get_all returns reservations in the order they were saved
+        for reservation in self.get_waiting_list(window_id):
+            if window.max_capacity <= 0:
+                break
+            reservation.change_status(ReservationStatus.CONFIRMED)
+            window.max_capacity = window.max_capacity - 1
+            self.update(reservation)
+            print("Promote successfully")
+        self.__expedition_registry.update(window)
 
     def find_by_customer(self, customer_id: str) -> list[Reservation]:
         reservations = self.get_all()
-        customer: Customer = self.__customer_registry.get_by_id(customer_id)
         result = []
         for reservation in reservations:
-            if reservation.customer == customer:
+            # compare IDs: every load makes a new object, so == on objects never matches
+            if reservation.customer is not None and reservation.customer.id == customer_id:
                 result.append(reservation)
-
         return result
 
     def find_by_window(self, window_id: str) -> list[Reservation]:
         reservations = self.get_all()
-        window: ExpeditionWindow = self.__expedition_registry.get_by_id(window_id)
         result = []
         for reservation in reservations:
-            if reservation.expedition_reservation == window:
-                result.append(window)
+            if reservation.expedition_reservation is not None and reservation.expedition_reservation.id == window_id:
+                result.append(reservation)
         return result
 
     def is_full(self, window_id: str) -> bool:
         window: ExpeditionWindow = self.__expedition_registry.get_by_id(window_id)
-        return window.max_capacity<= 0
+        if window is None:
+            return True
+        return window.max_capacity <= 0
     
     def get_waiting_list(self, window_id: str) -> list[Reservation]:
-        reservations = self.get_all()
-        window: ExpeditionWindow = self.__expedition_registry.get_by_id(window_id)
         result = []
-        for reservation in reservations:
-            if reservation.expedition_reservation == window and reservation.status == ReservationStatus.PENDING:
+        for reservation in self.find_by_window(window_id):
+            if reservation.status == ReservationStatus.WAITLISTED:
                 result.append(reservation)
         return result
 
-    def reschedule_reservation(self, reservation_id: str, new_window_id: str) -> None:
+    def reschedule_reservation(self, reservation_id: str, new_window_id: str, new_dates: list[str]) -> bool:
+        '''new_dates: every day of the new trip as plain "YYYY-MM-DD" text, used to book the gear again'''
         reservation = self.get_by_id(reservation_id)
-        window = self.get_by_id(new_window_id)
-        reservation.expedition_reservation = window
-        
+        new_window = self.__expedition_registry.get_by_id(new_window_id)
+        if reservation is None or new_window is None:
+            return False
+        old_window_id = reservation.expedition_reservation.id
+        if old_window_id == new_window_id:
+            return False
+        held_seat = reservation.status == ReservationStatus.CONFIRMED
+        # move the gear to the new days
+        for gear_request in reservation.gear_requests:
+            self.__inventory_registry.release_gear(gear_request, list(gear_request.booked_dates))
+            self.__inventory_registry.allocate_gear(gear_request, new_dates)
+            self.__gear_request_registry.update(gear_request)
+        # take a seat in the new window, or join its waiting list
+        reservation.expedition_reservation = new_window
+        if new_window.max_capacity > 0:
+            reservation.change_status(ReservationStatus.CONFIRMED)
+            new_window.max_capacity = new_window.max_capacity - 1
+            self.__expedition_registry.update(new_window)
+        else:
+            reservation.change_status(ReservationStatus.WAITLISTED)
         self.update(reservation)
+        # free the seat in the old window
+        if held_seat:
+            old_window = self.__expedition_registry.get_by_id(old_window_id)
+            old_window.max_capacity = old_window.max_capacity + 1
+            self.__expedition_registry.update(old_window)
+            self.promote_from_waiting_list(old_window_id)
+        return True
 
-    def add_gear_request(self, reservation_id: str, gear_request: GearRequest) -> None:
+    def add_gear_request(self, reservation_id: str, gear_request: GearRequest, dates: list[str]) -> bool:
+        '''dates: every day of the trip as plain "YYYY-MM-DD" text; returns False if there is not enough free gear'''
         reservation = self.get_by_id(reservation_id)
+        if reservation is None:
+            return False
+        # sets the request to APPROVED or REJECTED
+        allocated = self.__inventory_registry.allocate_gear(gear_request, dates)
+        # save the request first: the reservation only stores its ID
+        self.__gear_request_registry.add(gear_request)
         reservation.add_gear_request(gear_request)
-        gear_request.change_status(GearRequestStatus.PENDING)
-        self.__inventory_registry.update(gear_request)
         self.update(reservation)
+        return allocated
         
-    def remove_gear_request(self, reservation_id, gear_request_id: str) -> None: 
+    def remove_gear_request(self, reservation_id: str, gear_request_id: str) -> bool: 
         reservation = self.get_by_id(reservation_id)
-        
-
-    
+        if reservation is None:
+            return False
+        gear_request = reservation.remove_gear_request(gear_request_id)
+        if gear_request is None:
+            return False
+        self.__inventory_registry.release_gear(gear_request, list(gear_request.booked_dates))
+        self.__gear_request_registry.delete(gear_request.id)
+        self.update(reservation)
+        return True

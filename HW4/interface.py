@@ -48,7 +48,7 @@ class ReservationStatus(Enum):
     CONFIRMED = "confirmed"
     CANCEL = "cancelled"
     COMPLETED = "completed"
-    WAITLISTED = "wailisted"
+    WAITLISTED = "waitlisted"
 
 class GearRequestStatus(Enum):
     PENDING = "pending" 

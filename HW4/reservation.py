@@ -32,7 +32,7 @@ class Reservation:
         return reservation
 
     @staticmethod
-    def from_row(self, reservation: tuple):
+    def from_row(reservation: tuple):
         id, customer, expedition_reservation, gear_requests, created_at, status = reservation
         return Reservation(customer, expedition_reservation, gear_requests, created_at, status, id)
 
@@ -43,6 +43,23 @@ class Reservation:
     @property
     def expedition_reservation(self):
         return self.__expedition_reservation
+
+    @expedition_reservation.setter
+    def expedition_reservation(self, new_window: ExpeditionWindow):
+        self.__expedition_reservation = new_window
+
+    @property
+    def gear_requests(self):
+        return self.__gear_requests
+
+    def remove_gear_request(self, gear_request_id: str) -> GearRequest|None:
+        '''take the request out of this reservation and return it, or None if it is not here'''
+        for request in self.__gear_requests:
+            if request.id == gear_request_id:
+                self.__gear_requests.remove(request)
+                print(f"Remove gear request {gear_request_id} successfully")
+                return request
+        return None
     
     @property
     def status(self):

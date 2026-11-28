@@ -78,6 +78,18 @@ class ExpeditionDecorator(ExpeditionWindow, ABC):
     def guide(self):
         return self.__window.guide
 
+    @guide.setter
+    def guide(self, new_guide: Guide) -> None:
+        self.__window.guide = new_guide
+
+    @property
+    def max_capacity(self):
+        return self.__window.max_capacity
+
+    @max_capacity.setter
+    def max_capacity(self, new_max_capacity):
+        self.__window.max_capacity = new_max_capacity
+
     @property
     def season_name(self):
         return self.__window.season_name

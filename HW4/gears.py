@@ -174,6 +174,10 @@ class GearRequest:
     def clear_gear_ids(self) -> None:
         self.__gear_ids = []
 
+    @property
+    def status(self):
+        return self.__status
+
     @staticmethod
     def from_row(request: tuple):
         id, gear_type, quantity, notes, status, booked_dates, gear_ids = request
