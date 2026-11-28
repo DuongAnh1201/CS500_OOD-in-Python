@@ -69,6 +69,23 @@ class Gear:
     def to_row(self) -> tuple:
         gear = (self.__id, self.__gear_type, self.__condition_ratings, self.__maintenance_records, self.__is_avail, self.__booked_dates)
         return gear
+    
+    @property
+    def gear_type(self):
+        return self.__gear_type
+
+    @property
+    def condition_ratings(self):
+        return self.__condition_ratings
+
+    @condition_ratings.setter
+    def condition_ratings(self, rating):
+        self.__condition_ratings = rating
+
+    @property
+    def maintenance_records(self):
+        return self.__maintenance_records
+
 
 class Rope(Gear):
     def __init__(self, gear_type: str = "rope", condition_ratings: float = 5, maintenance_records: str = "", is_avail: bool = True, booked_dates: list[str] = [], gear_id: str = "") -> None:
@@ -104,7 +121,7 @@ class Tent(Gear):
         return Tent(gear_type, condition_ratings, maintenance_records, is_avail, booked_dates, id)
 
 class GearRequest:
-    def __init__(self, gear_type: str, quantity: int, notes: str, status: GearRequestStatus.PENDING, gear_request_id: str = "") -> None:
+    def __init__(self, gear_type: str, quantity: int, notes: str, status: GearRequestStatus.PENDING, gear_request_id: str = "", booked_dates: list[str] = []) -> None:
         self.__id = "gear_request" + str(id(self))
         self.__gear_type = gear_type
         self.__quantity = quantity
@@ -112,28 +129,54 @@ class GearRequest:
         self.__status = status
         if gear_request_id != "":
             self.__id = gear_request_id
+        # days this request is booked for, full-day allocation
+        self.__booked_dates = []
+        for date in booked_dates:
+            self.__booked_dates.append(date)
 
     def change_status(self, status: GearRequestStatus):
         old_status = self.__status
         self.__status = status
         print(f"Successfully changed status from {old_status} to {self.__status}")
 
+    def is_free(self, dates: list[str]) -> bool:
+        '''True if this request is not booked on any of these days'''
+        for date in dates:
+            if date in self.__booked_dates:
+                return False
+        return True
+
+    def book(self, dates: list[str]) -> None:
+        for date in dates:
+            if date not in self.__booked_dates:
+                self.__booked_dates.append(date)
+        print(f"Book gear request for {dates} successfully")
+
+    def release(self, dates: list[str]) -> None:
+        for date in dates:
+            if date in self.__booked_dates:
+                self.__booked_dates.remove(date)
+        print(f"Release gear request for {dates} successfully")
+
     def to_row(self) -> tuple:
-        request = (self.__id, self.__gear_type, self.__quantity, self.__notes, self.__status)
+        request = (self.__id, self.__gear_type, self.__quantity, self.__notes, self.__status, self.__booked_dates)
         return request
 
     @staticmethod
     def from_row(request: tuple):
-        id, gear_type, quantity, notes, status = request
-        return GearRequest(gear_type, quantity, notes, status, id)
+        id, gear_type, quantity, notes, status, booked_dates = request
+        return GearRequest(gear_type, quantity, notes, status, id, booked_dates)
 
     @property
     def id(self):
         return self.__id
 
     def __str__(self):
-        return f"ID: {self.__id}\ngear_type: {self.__gear_type}\nquantity: {self.__quantity}\nnotes: {self.__notes}\nstatus: {self.__status}"
+        return f"ID: {self.__id}\ngear_type: {self.__gear_type}\nquantity: {self.__quantity}\nnotes: {self.__notes}\nstatus: {self.__status}\nbooked_dates: {self.__booked_dates}"
     
+    @property
+    def gear_type(self):
+        return self.__gear_type
 class InventoryFactory:
     def __init__(self):
         self.__gear_classes: dict[str, type] = {"rope": Rope, "crampon": Crampon, "beacon": Beacon, "tent": Tent}
