@@ -1,7 +1,7 @@
-from expedition import ExpeditionWindow
+from expedition import ExpeditionFactory, ExpeditionWindow
 from gears import Gear, GearRequest
 from interface import BaseRegistry, GearRequestStatus, Repository
-from repository import CustomerRepository, GuideRepository, InventoryRepository
+from repository import CustomerRepository, ExpeditionReservationRepository, GuideRepository, InventoryRepository
 from person import Customer, Guide
 class InventoryRegistry(BaseRegistry):
     def __init__(self, repository: InventoryRepository):
@@ -51,21 +51,33 @@ class InventoryRegistry(BaseRegistry):
 
     def update_condition(self, gear_id: str, rating: float) -> None:
         gear = self.get_by_id(gear_id)
+        if gear is None:
+            print(f"Gear {gear_id} not found")
+            return None
         gear.condition_ratings = rating 
         self.update(gear)
 
     def set_available(self, gear_id: str, avail: bool) -> None:
         gear = self.get_by_id(gear_id)
+        if gear is None:
+            print(f"Gear {gear_id} not found")
+            return None
         gear.set_available(avail)
         self.update(gear)
 
     def add_maintenance_record(self, gear_id, record: str) -> None:
         gear = self.get_by_id(gear_id)
+        if gear is None:
+            print(f"Gear {gear_id} not found")
+            return None
         gear.add_maintenance_record(record)
         self.update(gear)
 
-    def get_maintenance_record(self, gear_id) -> str:
+    def get_maintenance_record(self, gear_id) -> str|None:
         gear = self.get_by_id(gear_id)
+        if gear is None:
+            print(f"Gear {gear_id} not found")
+            return None
         record = gear.maintenance_records
         return record
 
@@ -148,22 +160,34 @@ class GuideRegistry(BaseRegistry):
 
     def add_skill(self, guide_id: str, skill: str, level: str) -> None:
         guide = self.get_by_id(guide_id)
+        if guide is None:
+            print(f"Guide {guide_id} not found")
+            return None
         guide.add_technical_skill(skill, level)
         self.update(guide)
 
     def remove_skill(self, guide_id: str, skill: str) -> None:
         guide = self.get_by_id(guide_id)
+        if guide is None:
+            print(f"Guide {guide_id} not found")
+            return None
         guide.remove_technical_skill(skill)
         self.update(guide)
 
     def add_availability(self, guide_id: str, dates: list[str]) -> None:
         guide = self.get_by_id(guide_id)
+        if guide is None:
+            print(f"Guide {guide_id} not found")
+            return None
         for date in dates:
             guide.add_availability(date)
         self.update(guide)
         
     def remove_availability(self, guide_id, dates: list[str]) -> None:
         guide = self.get_by_id(guide_id)
+        if guide is None:
+            print(f"Guide {guide_id} not found")
+            return None
         for date in dates:
             guide.remove_availability(date)
         self.update(guide)
@@ -208,4 +232,85 @@ class GuideRegistry(BaseRegistry):
                 result.append(guide)
         return result
 
-    
+class ExpeditionRegistry(BaseRegistry):
+    def __init__(self, repository: ExpeditionReservationRepository, guide_registry: GuideRegistry) -> None:
+        self.__repo = repository
+        self.__guide_registry = guide_registry
+        self.__factory = ExpeditionFactory()
+
+    def add(self, window: ExpeditionWindow) -> None:
+        self.__repo.save(window)
+
+    def get_by_id(self, obj_id) -> ExpeditionWindow:
+        return self.__repo.find_by_id(obj_id)
+
+    def get_all(self) -> list[ExpeditionWindow]:
+        return self.__repo.find_all()
+
+    def update(self, window: ExpeditionWindow) -> None:
+        self.__repo.update(window)
+        
+    def delete(self, window_id) -> None:
+        self.__repo.delete(window_id)
+
+    def find_by_season(self, season_name: str) -> list[ExpeditionWindow]:
+        windows = self.get_all()
+        result = []
+        for window in windows: 
+            if window.season_name == season_name:  
+                result.append(window)
+        return result
+
+    def find_by_date(self, date: str) -> list[ExpeditionWindow]:
+        windows = self.get_all()
+        result = []
+        for window in windows:
+            if window.start_date <= date <= window.end_date:
+                result.append(window)
+        return result
+
+    def get_upcoming(self, today: str) -> list[ExpeditionWindow]:
+        windows = self.get_all()
+        result = []
+        for window in windows:
+            if window.start_date >= today:
+                result.append(window)
+        return result
+
+    def has_overlap(self, window_compare: ExpeditionWindow) -> bool:
+        windows = self.get_all()
+        for window in windows:
+            if window.id == window_compare.id:
+                continue
+            if window.end_date<window_compare.start_date or window.start_date>window_compare.end_date:
+                continue
+            else:
+                return True
+        return False
+
+    def add_difficulty(self, window_id: str, trip_type: str) ->  None:
+        window = self.get_by_id(window_id)
+        if window is None:
+            print(f"Window {window_id} not found")
+            return None
+        new_window = self.__factory.create_trip(trip_type, window)
+        self.update(new_window)
+
+    def assign_guide(self, window_id: str, guide_id: str, dates: list[str]) -> bool:
+        window = self.get_by_id(window_id)
+        guide = self.__guide_registry.get_by_id(guide_id)
+        if window is None or guide is None:
+            return False
+        # the guide must be free on every trip day and have the skills the trip needs
+        qualified_ids = []
+        for qualified_guide in self.__guide_registry.find_qualified(window, dates):
+            qualified_ids.append(qualified_guide.id)
+        if guide.id not in qualified_ids:
+            return False
+        old_guide = window.guide
+        if old_guide is not None:
+            self.__guide_registry.add_availability(old_guide.id, dates)
+        self.__guide_registry.remove_availability(guide.id, dates)
+        window.assign_guide(guide)
+        self.update(window)
+        return True

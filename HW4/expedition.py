@@ -32,15 +32,30 @@ class ExpeditionWindow:
         return self.__id
 
     @property
-    def guide(self):
+    def guide(self)-> Guide:
         return self.__guide
 
+    @guide.setter
+    def guide(self, new_guide: Guide) -> None:
+        self.__guide = new_guide
     # a plain window has no difficulty, the decorators add it
     def get_required_skills(self) -> dict[str, str]:
         return {}
 
     def get_difficulty_names(self) -> list[str]:
         return []
+
+    @property
+    def season_name(self):
+        return self.__season_name
+
+    @property
+    def start_date(self):
+        return self.__start_date
+
+    @property
+    def end_date(self):
+        return self.__end_date
 
 class ExpeditionDecorator(ExpeditionWindow, ABC):
     def __init__(self, window: ExpeditionWindow):
@@ -54,6 +69,18 @@ class ExpeditionDecorator(ExpeditionWindow, ABC):
     @property
     def guide(self):
         return self.__window.guide
+
+    @property
+    def season_name(self):
+        return self.__window.season_name
+
+    @property
+    def start_date(self):
+        return self.__window.start_date
+
+    @property
+    def end_date(self):
+        return self.__window.end_date
 
     def assign_guide(self, guide: Guide) -> None:
         self.__window.assign_guide(guide)
