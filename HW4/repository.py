@@ -251,19 +251,19 @@ class ExpeditionReservationRepository(Repository):
 class GearRequestRepository(Repository):
     def __init__(self):
         self.__db = Database("gear_request.db")
-        self.__columns = {"ID": "TEXT", "gear_type": "TEXT", "quantity": "INTEGER", "notes": "TEXT", "status":"TEXT", "booked_dates": "TEXT"}
+        self.__columns = {"ID": "TEXT", "gear_type": "TEXT", "quantity": "INTEGER", "notes": "TEXT", "status":"TEXT", "booked_dates": "TEXT", "gear_ids": "TEXT"}
 
         self.__db.create_tables("gear_request", self.__columns)
 
     def save(self, obj: GearRequest):
         sql = """
-        INSERT INTO gear_request (ID, gear_type, quantity, notes, status, booked_dates)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO gear_request (ID, gear_type, quantity, notes, status, booked_dates, gear_ids)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """
 
-        id, gear_type, quantity, notes, status, booked_dates = obj.to_row()
-        # booked days are saved as text separated by commas, e.g. "2026-12-01,2026-12-02"
-        self.__db.db_query(sql, (id, gear_type, quantity, notes, status.value, ",".join(booked_dates)))
+        id, gear_type, quantity, notes, status, booked_dates, gear_ids = obj.to_row()
+        # lists are saved as text separated by commas, e.g. "2026-12-01,2026-12-02"
+        self.__db.db_query(sql, (id, gear_type, quantity, notes, status.value, ",".join(booked_dates), ",".join(gear_ids)))
         print("Save successfully!")
 
     def find_by_id(self, obj_id) -> GearRequest|None:
@@ -288,22 +288,26 @@ class GearRequestRepository(Repository):
         return gear_requests
 
     def __to_gear_request(self, row: tuple) -> GearRequest:
-        '''turn a database row into a GearRequest, with status as the enum and booked_dates as a list'''
-        id, gear_type, quantity, notes, status, booked_dates = row
+        '''turn a database row into a GearRequest, with status as the enum and booked_dates, gear_ids as lists'''
+        id, gear_type, quantity, notes, status, booked_dates, gear_ids = row
         dates = []
         if booked_dates != "":
             for date in booked_dates.split(","):
                 dates.append(date)
-        return GearRequest(gear_type, quantity, notes, GearRequestStatus(status), id, dates)
+        g_ids = []
+        if gear_ids != "":
+            for gear_id in gear_ids.split(","):
+                g_ids.append(gear_id)
+        return GearRequest(gear_type, quantity, notes, GearRequestStatus(status), id, dates, g_ids)
 
     def update(self, obj):
-        id, gear_type, quantity, notes, status, booked_dates = obj.to_row()
+        id, gear_type, quantity, notes, status, booked_dates, gear_ids = obj.to_row()
         sql = f"""
         UPDATE gear_request
-        SET gear_type = ?, quantity = ?, notes = ?, status = ?, booked_dates = ?
+        SET gear_type = ?, quantity = ?, notes = ?, status = ?, booked_dates = ?, gear_ids = ?
         WHERE ID = ?
         """
-        self.__db.db_query(sql, (gear_type, quantity, notes, status.value, ",".join(booked_dates), id))
+        self.__db.db_query(sql, (gear_type, quantity, notes, status.value, ",".join(booked_dates), ",".join(gear_ids), id))
         print("Update successfully!")
         return None
 

@@ -86,6 +86,9 @@ class Gear:
     def maintenance_records(self):
         return self.__maintenance_records
 
+    @property
+    def id(self):
+        return self.__id
 
 class Rope(Gear):
     def __init__(self, gear_type: str = "rope", condition_ratings: float = 5, maintenance_records: str = "", is_avail: bool = True, booked_dates: list[str] = [], gear_id: str = "") -> None:
@@ -121,7 +124,7 @@ class Tent(Gear):
         return Tent(gear_type, condition_ratings, maintenance_records, is_avail, booked_dates, id)
 
 class GearRequest:
-    def __init__(self, gear_type: str, quantity: int, notes: str, status: GearRequestStatus.PENDING, gear_request_id: str = "", booked_dates: list[str] = []) -> None:
+    def __init__(self, gear_type: str, quantity: int, notes: str, status: GearRequestStatus.PENDING, gear_request_id: str = "", booked_dates: list[str] = [], gear_ids: list[str] = []) -> None:
         self.__id = "gear_request" + str(id(self))
         self.__gear_type = gear_type
         self.__quantity = quantity
@@ -133,6 +136,9 @@ class GearRequest:
         self.__booked_dates = []
         for date in booked_dates:
             self.__booked_dates.append(date)
+        self.__gear_ids = []
+        for gear_id in gear_ids:
+            self.__gear_ids.append(gear_id)
 
     def change_status(self, status: GearRequestStatus):
         old_status = self.__status
@@ -159,24 +165,42 @@ class GearRequest:
         print(f"Release gear request for {dates} successfully")
 
     def to_row(self) -> tuple:
-        request = (self.__id, self.__gear_type, self.__quantity, self.__notes, self.__status, self.__booked_dates)
+        request = (self.__id, self.__gear_type, self.__quantity, self.__notes, self.__status, self.__booked_dates, self.__gear_ids)
         return request
+
+    def add_gear_id(self, gear_id):
+        self.__gear_ids.append(gear_id)
+
+    def clear_gear_ids(self) -> None:
+        self.__gear_ids = []
 
     @staticmethod
     def from_row(request: tuple):
-        id, gear_type, quantity, notes, status, booked_dates = request
-        return GearRequest(gear_type, quantity, notes, status, id, booked_dates)
+        id, gear_type, quantity, notes, status, booked_dates, gear_ids = request
+        return GearRequest(gear_type, quantity, notes, status, id, booked_dates, gear_ids)
 
     @property
     def id(self):
         return self.__id
 
     def __str__(self):
-        return f"ID: {self.__id}\ngear_type: {self.__gear_type}\nquantity: {self.__quantity}\nnotes: {self.__notes}\nstatus: {self.__status}\nbooked_dates: {self.__booked_dates}"
+        return f"ID: {self.__id}\ngear_type: {self.__gear_type}\nquantity: {self.__quantity}\nnotes: {self.__notes}\nstatus: {self.__status}\nbooked_dates: {self.__booked_dates}\ngear_ids: {self.__gear_ids}"
     
     @property
     def gear_type(self):
         return self.__gear_type
+
+    @property
+    def quantity(self):
+        return self.__quantity
+
+    @property
+    def booked_dates(self):
+        return self.__booked_dates
+
+    @property
+    def gear_ids(self):
+        return self.__gear_ids
 class InventoryFactory:
     def __init__(self):
         self.__gear_classes: dict[str, type] = {"rope": Rope, "crampon": Crampon, "beacon": Beacon, "tent": Tent}

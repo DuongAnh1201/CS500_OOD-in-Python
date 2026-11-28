@@ -54,6 +54,7 @@ class GearRequestStatus(Enum):
     PENDING = "pending" 
     APPROVED = "approved"
     REJECTED = "rejected"
+    CLOSED = "closed"
 
 class Repository(ABC):
     @abstractmethod
