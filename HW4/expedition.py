@@ -53,6 +53,9 @@ class ExpeditionWindow:
     def get_difficulty_names(self) -> list[str]:
         return []
 
+    def get_required_gear(self) -> dict[str, int]:
+        return {}
+
     @property
     def season_name(self):
         return self.__season_name
@@ -116,6 +119,14 @@ class ExpeditionDecorator(ExpeditionWindow, ABC):
         names.append(self.get_difficulty_name())
         return names
 
+    def get_required_gear(self) -> dict[str, int]:
+        return self.__window.get_required_gear()
+
+    @staticmethod
+    def add_gear(gear: dict[str, int], gear_type: str, quantity: int) -> None:
+        if gear.get(gear_type, 0) < quantity:
+            gear[gear_type] = quantity
+
     @abstractmethod
     def get_difficulty_name(self) -> str:
         pass
@@ -126,6 +137,12 @@ class GlacierTrip(ExpeditionDecorator):
         skills["crevasse rescue"] = "intermediate"
         return skills
 
+    def get_required_gear(self) -> dict[str, int]:
+        gear = super().get_required_gear()
+        self.add_gear(gear, "crampon", 1)
+        self.add_gear(gear, "rope", 1)
+        return gear
+
     def get_difficulty_name(self) -> str:
         return "glacier"
 
@@ -135,6 +152,12 @@ class SummitTrip(ExpeditionDecorator):
         skills["ice climbing"] = "advanced"
         skills["rope rescue"] = "intermediate"
         return skills
+
+    def get_required_gear(self) -> dict[str, int]:
+        gear = super().get_required_gear()
+        self.add_gear(gear, "rope", 1)
+        self.add_gear(gear, "beacon", 1)
+        return gear
 
     def get_difficulty_name(self) -> str:
         return "summit"
