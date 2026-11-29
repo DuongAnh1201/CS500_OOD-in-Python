@@ -383,7 +383,7 @@ class ReservationRegistry(BaseRegistry):
 
     def cancel_reservation(self, reservation_id: str) -> None:
         reservation = self.get_by_id(reservation_id)
-        if reservation is None or reservation.status == ReservationStatus.CANCEL:
+        if reservation is None or reservation.status == ReservationStatus.CANCEL or reservation.status == ReservationStatus.COMPLETED:
             return None
         held_seat = reservation.status == ReservationStatus.CONFIRMED
         for gear_request in reservation.gear_requests:
@@ -444,6 +444,8 @@ class ReservationRegistry(BaseRegistry):
         new_window = self.__expedition_registry.get_by_id(new_window_id)
         if reservation is None or new_window is None:
             return False
+        if reservation.status == ReservationStatus.CANCEL or reservation.status == ReservationStatus.COMPLETED:
+            return False
         old_window_id = reservation.expedition_reservation.id
         if old_window_id == new_window_id:
             return False
@@ -471,6 +473,8 @@ class ReservationRegistry(BaseRegistry):
         reservation = self.get_by_id(reservation_id)
         if reservation is None:
             return False
+        if reservation.status == ReservationStatus.CANCEL or reservation.status == ReservationStatus.COMPLETED:
+            return False
         allocated = self.__inventory_registry.allocate_gear(gear_request, dates)
         self.__gear_request_registry.add(gear_request)
         reservation.add_gear_request(gear_request)
@@ -487,4 +491,46 @@ class ReservationRegistry(BaseRegistry):
         self.__inventory_registry.release_gear(gear_request, (gear_request.booked_dates))
         self.__gear_request_registry.delete(gear_request.id)
         self.update(reservation)
+        return True
+
+    def allocate_required_gear(self, reservation_id: str, dates: list[str]) -> bool:
+        reservation = self.get_by_id(reservation_id)
+        if reservation is None:
+            return False
+        if reservation.status != ReservationStatus.CONFIRMED:
+            print("Only a confirmed reservation gets gear")
+            return False
+        window = self.__expedition_registry.get_by_id(reservation.expedition_reservation.id)
+        if window is None:
+            return False
+        all_allocated = True
+        for gear_type, quantity in window.get_required_gear().items():
+            already_booked = False
+            for gear_request in reservation.gear_requests:
+                if gear_request.gear_type == gear_type and gear_request.status == GearRequestStatus.APPROVED:
+                    already_booked = True
+            if already_booked:
+                continue
+            gear_request = GearRequest(gear_type, quantity, "required by trip difficulty", GearRequestStatus.PENDING)
+            if not self.add_gear_request(reservation_id, gear_request, dates):
+                all_allocated = False
+        return all_allocated
+
+    def complete_trip(self, window_id: str, today: str) -> bool:
+        window = self.__expedition_registry.get_by_id(window_id)
+        if window is None:
+            return False
+        if window.end_date >= today:
+            print("The trip has not ended yet")
+            return False
+        for reservation in self.find_by_window(window_id):
+            if reservation.status == ReservationStatus.CONFIRMED:
+                for gear_request in reservation.gear_requests:
+                    self.__inventory_registry.release_gear(gear_request, list(gear_request.booked_dates))
+                    self.__gear_request_registry.update(gear_request)
+                reservation.change_status(ReservationStatus.COMPLETED)
+                self.update(reservation)
+            elif reservation.status == ReservationStatus.WAITLISTED:
+                reservation.change_status(ReservationStatus.CANCEL)
+                self.update(reservation)
         return True
