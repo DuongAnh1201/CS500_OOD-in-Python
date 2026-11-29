@@ -26,17 +26,33 @@ class Person:
     def first_name(self):
         return self.__first_name
 
+    @first_name.setter
+    def first_name(self, new_first_name):
+        self.__first_name = new_first_name
+
     @property
     def last_name(self):
         return self.__last_name
+    
+    @last_name.setter
+    def last_name(self, new_last_name):
+        self.__last_name = new_last_name
 
     @property
     def age(self):
         return self.__age
+    @age.setter
+    def age(self, new_age):
+        self.__age = new_age
 
     @property
     def phone(self):
         return self.__phone
+    
+    @phone.setter
+    def phone(self, new_phone):
+        self.__phone = new_phone
+
 
     def __str__(self) -> str:
         return f"ID: {self.__id}\nfirst_name: {self.__first_name}\nlast_name: {self.__last_name}\nage:{self.__age}\nphone:{self.__phone}"
@@ -144,6 +160,9 @@ class Customer(Person):
     @property
     def email(self):
         return self.__email
+    @email.setter
+    def email(self, new_email):
+        self.__email = new_email
 
 
 
